@@ -22,6 +22,7 @@
 #include <sdf/Root.hh>
 
 #include "lotusim_common/common.hpp"
+#include "sdf_sensors.hpp"
 
 namespace lotusim::mas {
 
@@ -117,6 +118,29 @@ std::optional<std::tuple<uint16_t, std::string>> EntitySpawner::addEntity(
                     "EntitySpawner::addEntity: Could not parse <lotus_param> "
                     "from sdf_string.");
                 return std::nullopt;
+            }
+            
+            // adds sensors to the model's links or overrides the ones the model already has.
+            // apply it to the SDF, then remove it so it is not merged into <lotus_param> below.
+            if (tinyxml2::XMLElement* sensors_elem = lotus_elem->FirstChildElement("sensors")) {
+                std::string vessel = msg.vessel_name;
+                if (vessel.empty()) {
+                    const char* n = model_elem->Attribute("name");
+                    vessel = n ? n : "";
+                }
+                vessel = resolveUniqueName(vessel);
+
+                const auto sensors_result = lotusim::sdf_sensors::apply(
+                    sdf_doc, model_elem, sensors_elem, m_world_entity, vessel);
+                m_logger->info(
+                    "EntitySpawner::addEntity: sensors for '{}': {} added, {} overridden",
+                    vessel,
+                    sensors_result.added,
+                    sensors_result.overridden);
+                for (const auto& w : sensors_result.warnings)
+                    m_logger->warn("EntitySpawner::addEntity: {}", w);
+
+                lotus_elem->DeleteChild(sensors_elem);
             }
 
             // The spawn command's <lotus_param> overwrites the model's own
